@@ -1,0 +1,39 @@
+@startuml
+actor "Сотрудник" as User
+participant "CustomerOrderService" as OrderService
+participant "PostgreSQL" as PG
+participant "OutboxPublisherService" as Publisher
+participant "ClickHouse JDBC" as JDBC
+participant "ClickHouse" as CH
+
+User -> OrderService : выдать готовый заказ
+OrderService -> PG : UPDATE customer_orders = COMPLETED
+OrderService -> PG : INSERT customer_order_status_history
+OrderService -> PG : INSERT integration.outbox_event
+note right of PG
+Три изменения фиксируются
+в одной транзакции PostgreSQL.
+end note
+PG --> OrderService : COMMIT
+
+loop периодический опрос
+  Publisher -> PG : выбрать необработанные события FOR UPDATE
+  PG --> Publisher : CustomerOrderCompleted
+  Publisher -> JDBC : INSERT completed_order_events
+  JDBC -> CH : вставить факт выдачи
+  alt вставка успешна
+    CH --> JDBC : OK
+    JDBC --> Publisher : OK
+    Publisher -> PG : processed_at = now()
+  else ClickHouse недоступен
+    CH --> JDBC : ошибка
+    JDBC --> Publisher : ошибка
+    Publisher -> PG : attempts++, last_error, available_at
+  end
+end
+
+note bottom of CH
+Отчёт группирует события по order_id,
+поэтому повторная доставка не удваивает заказ.
+end note
+@enduml

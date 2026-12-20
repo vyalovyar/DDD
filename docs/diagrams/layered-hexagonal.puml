@@ -1,0 +1,28 @@
+@startuml
+skinparam componentStyle rectangle
+actor "Пользователь" as User
+component "REST Controller\nвходящий адаптер" as Controller
+component "Application Service\nсценарий приложения" as Service
+component "Domain\nбизнес-правила" as Domain
+interface "PurchaseRepository\nисходящий порт" as Port
+component "JpaPurchaseRepository\nадаптер PostgreSQL" as Adapter
+component "Spring Data JPA" as JPA
+database "PostgreSQL" as DB
+
+User --> Controller
+Controller --> Service : команда / запрос
+Service --> Domain : проверка правил
+Service --> Port : интерфейс хранения
+Adapter ..|> Port
+Adapter --> JPA
+JPA --> DB
+
+note right of Domain
+Не зависит от Spring,
+JPA и HTTP.
+end note
+note bottom of Port
+Application знает интерфейс,
+но не знает конкретный адаптер.
+end note
+@enduml

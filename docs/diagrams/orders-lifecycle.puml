@@ -1,0 +1,23 @@
+@startuml
+[*] --> DRAFT : создать черновик
+DRAFT --> DRAFT : добавить / изменить / удалить позиции
+DRAFT --> SUBMITTED : передать непустой заказ на кухню
+DRAFT --> CANCELLED : отменить
+SUBMITTED --> PREPARING : начать приготовление
+SUBMITTED --> CANCELLED : отменить до начала приготовления
+PREPARING --> PREPARING : отметить готовность отдельной позиции
+PREPARING --> READY : готовы все позиции
+READY --> COMPLETED : выдать посетителю
+CANCELLED --> [*]
+COMPLETED --> [*]
+
+note right of DRAFT
+Редактирование состава
+разрешено только здесь.
+end note
+note right of PREPARING
+Отмена запрещена.
+Заказ становится READY,
+когда готовы все позиции.
+end note
+@enduml

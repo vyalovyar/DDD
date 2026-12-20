@@ -1,0 +1,37 @@
+@startuml
+actor "Кладовщик" as User
+participant "InventoryController" as Controller
+participant "InventoryService" as Service
+participant "InventoryDomainService" as Domain
+participant "StockBatchJpaRepository" as Batches
+participant "StockMovementJpaRepository" as Movements
+database "PostgreSQL" as DB
+
+User -> Controller : расход(productId, quantity)
+Controller -> Service : consume(...)
+Service -> Batches : найти партии с блокировкой
+Batches -> DB : SELECT ... FOR UPDATE
+DB --> Batches : партии продукта
+Batches --> Service : партии
+Service -> Domain : consumeFefo(...)
+Domain -> Domain : исключить просроченные
+Domain -> Domain : сортировать по сроку годности
+и времени поступления
+Domain -> Domain : проверить общий остаток
+Domain --> Service : распределение расхода по партиям
+alt пригодного остатка достаточно
+  loop каждая использованная партия
+    Service -> Batches : уменьшить остаток партии
+    Service -> Movements : создать CONSUMPTION
+  end
+  Batches -> DB : UPDATE stock_batches
+  Movements -> DB : INSERT stock_movements
+  DB --> Controller : успешный результат
+else остатка недостаточно
+  Domain --> Controller : ошибка бизнес-правила
+  note over DB
+    Транзакция откатывается,
+    частичного расхода нет.
+  end note
+end
+@enduml

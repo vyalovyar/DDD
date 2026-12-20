@@ -1,0 +1,149 @@
+@startuml
+hide circle
+skinparam linetype ortho
+entity "purchasing.suppliers" as suppliers {
+  * id : UUID <<PK>>
+  --
+  name : varchar
+  contact_name : varchar
+  phone : varchar
+  email : varchar
+  active : boolean
+}
+entity "purchasing.purchase_orders" as po {
+  * id : UUID <<PK>>
+  --
+  supplier_id : UUID <<FK>>
+  status : varchar
+  created_at : timestamptz
+}
+entity "purchasing.purchase_order_lines" as pol {
+  * id : UUID <<PK>>
+  --
+  purchase_order_id : UUID <<FK>>
+  product_id : UUID <<FK>>
+  requested_quantity : numeric
+  unit : varchar
+}
+entity "purchasing.deliveries" as deliveries {
+  * id : UUID <<PK>>
+  --
+  purchase_order_id : UUID <<FK>>
+  shipped_at : timestamptz
+  arrived_at : timestamptz
+  status : varchar
+}
+entity "purchasing.delivery_lines" as dl {
+  * id : UUID <<PK>>
+  --
+  delivery_id : UUID <<FK>>
+  purchase_order_line_id : UUID <<FK>>
+  delivered_quantity : numeric
+  accepted_quantity : numeric
+  expiration_date : date
+  inspection_result : varchar
+}
+entity "inventory.products" as products {
+  * id : UUID <<PK>>
+  --
+  name : varchar
+  unit : varchar
+  critical_stock_level : numeric
+}
+entity "inventory.stock_batches" as batches {
+  * id : UUID <<PK>>
+  --
+  product_id : UUID <<FK>>
+  source_delivery_line_id : UUID <<FK, UQ>>
+  received_quantity : numeric
+  remaining_quantity : numeric
+  expiration_date : date
+  version : bigint
+}
+entity "inventory.inventory_counts" as counts {
+  * id : UUID <<PK>>
+  --
+  status : varchar
+  started_at : timestamptz
+  completed_at : timestamptz
+}
+entity "inventory.inventory_count_lines" as count_lines {
+  * id : UUID <<PK>>
+  --
+  inventory_count_id : UUID <<FK>>
+  batch_id : UUID <<FK>>
+  expected_quantity : numeric
+  counted_quantity : numeric
+  batch_version_at_count : bigint
+  applied_at : timestamptz
+}
+entity "inventory.stock_movements" as movements {
+  * id : UUID <<PK>>
+  --
+  batch_id : UUID <<FK>>
+  movement_type : varchar
+  quantity : numeric
+  occurred_at : timestamptz
+}
+entity "orders.menu_items" as menu_items {
+  * id : UUID <<PK>>
+  --
+  name : varchar
+  unit : varchar
+  price : numeric
+  active : boolean
+}
+entity "orders.customer_orders" as orders {
+  * id : UUID <<PK>>
+  --
+  status : varchar
+  currency : varchar(3)
+  created_at : timestamptz
+  completed_at : timestamptz
+  version : bigint
+}
+entity "orders.order_lines" as order_lines {
+  * id : UUID <<PK>>
+  --
+  order_id : UUID <<FK>>
+  menu_item_id : UUID <<FK>>
+  menu_item_name_snapshot : varchar
+  quantity : integer
+  unit_price_snapshot : numeric
+  ready_at : timestamptz
+}
+entity "orders.customer_order_status_history" as history {
+  * id : UUID <<PK>>
+  --
+  order_id : UUID <<FK>>
+  old_status : varchar
+  new_status : varchar
+  changed_at : timestamptz
+}
+entity "integration.outbox_event" as outbox {
+  * event_id : UUID <<PK>>
+  --
+  aggregate_id : UUID
+  event_type : varchar
+  payload : jsonb
+  occurred_at : timestamptz
+  processed_at : timestamptz
+  attempts : integer
+}
+
+suppliers ||--o{ po
+po ||--|{ pol
+po ||--o| deliveries
+deliveries ||--|{ dl
+pol ||--o{ dl
+products ||--o{ pol
+products ||--o{ batches
+dl ||--o| batches
+batches ||--o{ movements
+counts ||--o{ count_lines
+batches ||--o{ count_lines
+orders ||--o{ order_lines
+menu_items ||--o{ order_lines
+orders ||--o{ history
+orders ||--o| outbox : aggregate
+@enduml

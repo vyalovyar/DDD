@@ -1,0 +1,52 @@
+@startuml
+actor "Менеджер" as Manager
+participant "PurchasingController" as Controller
+participant "PurchasingService" as Service
+participant "PurchaseOrder" as Domain
+participant "PurchaseRepository" as Repository
+participant "JpaPurchaseRepository" as JpaAdapter
+participant "Spring Data JPA" as JPA
+database "PostgreSQL" as DB
+
+Manager -> Controller : создать черновик
+Controller -> Service : createDraft(supplierId)
+Service -> Repository : проверить поставщика
+Repository -> JpaAdapter : supplierExists(...)
+JpaAdapter -> JPA : existsByIdAndActiveTrue(...)
+JPA -> DB : SELECT
+Service -> Repository : сохранить DRAFT
+JpaAdapter -> JPA : save(PurchaseOrderEntity)
+JPA -> DB : INSERT purchase_orders
+
+Manager -> Controller : добавить позиции
+Controller -> Service : addLine(orderId, productId, qty)
+Service -> Repository : загрузить закупку
+JpaAdapter -> JPA : findByIdForUpdate(...)
+JPA -> DB : SELECT FOR UPDATE
+Service -> Domain : addLine(productId, qty)
+Service -> Repository : saveLine(...)
+JpaAdapter -> JPA : save(PurchaseOrderLineEntity)
+JPA -> DB : INSERT/UPDATE purchase_order_lines
+
+Manager -> Controller : отправить поставщику
+Controller -> Service : submit(orderId)
+Service -> Domain : submit()
+Service -> Repository : updateStatus(SUBMITTED)
+JpaAdapter -> JPA : save(PurchaseOrderEntity)
+JPA -> DB : UPDATE purchase_orders
+
+Manager -> Controller : поставщик подтвердил
+Controller -> Service : confirmBySupplier(orderId)
+Manager -> Controller : отгрузить / отметить прибытие
+Manager -> Controller : провести проверку
+Controller -> Service : inspect(orderId, result)
+alt проверка успешна
+  Service -> Repository : принять строки и создать партии
+  JpaAdapter -> JPA : save delivery lines, batches, movements
+  JPA -> DB : UPDATE / INSERT
+else проверка не пройдена
+  Service -> Repository : вернуть поставку
+  JpaAdapter -> JPA : save rejected delivery
+  JPA -> DB : UPDATE delivery status = RETURNED
+end
+@enduml

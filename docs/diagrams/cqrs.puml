@@ -1,0 +1,31 @@
+@startuml
+left to right direction
+actor "Пользователь" as User
+component "REST API\nCommands" as Commands
+component "CustomerOrderService\nкоманды и бизнес-правила" as CommandService
+component "PostgreSQL\nWrite Model" as WriteDB
+component "Outbox\nCustomerOrderCompleted" as Outbox
+component "OutboxPublisherService" as Publisher
+component "ClickHouse\nRead Model" as ReadDB
+component "AnalyticsService\nQuery Model" as QueryService
+component "Analytics API" as QueryAPI
+
+User --> Commands
+Commands --> CommandService
+CommandService --> WriteDB : изменить заказ
+CommandService --> Outbox : в той же транзакции
+Outbox --> Publisher
+Publisher --> ReadDB : обновить аналитическую модель
+User --> QueryAPI : отчёт за период
+QueryAPI --> QueryService
+QueryService --> ReadDB : агрегирующий SELECT
+
+note bottom of WriteDB
+Источник истины для заказов,
+поставок и запасов.
+end note
+note bottom of ReadDB
+Производная модель для отчёта
+по количеству и сумме выданных заказов.
+end note
+@enduml
