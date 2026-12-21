@@ -5,6 +5,7 @@ import com.fastfood.network.inventory.domain.InventoryDomainService;
 import com.fastfood.network.inventory.domain.StockBatch;
 import com.fastfood.network.inventory.dto.InventoryCountInfo;
 import com.fastfood.network.inventory.dto.InventoryCountLineInfo;
+import com.fastfood.network.inventory.dto.PagedResponse;
 import com.fastfood.network.inventory.dto.StockBatchInfo;
 import com.fastfood.network.inventory.dto.StockMovementInfo;
 import com.fastfood.network.inventory.dto.StockSummaryInfo;
@@ -30,6 +31,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -92,6 +96,20 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
+    public PagedResponse<StockBatchInfo> getBatches(UUID productId, int page, int size) {
+        ProductEntity product = products.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Продукт не найден: " + productId));
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.max(Math.min(size, 100), 1));
+        Page<StockBatchEntity> rows = batches.findAllByProduct_IdOrderByExpirationDateAscReceivedAtAsc(
+                productId, pageable);
+        List<StockBatchInfo> content = rows.getContent().stream()
+                .map(batch -> toBatchInfo(batch, product.getName()))
+                .toList();
+        return new PagedResponse<>(content, rows.getNumber(), rows.getSize(),
+                rows.getTotalElements(), rows.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
     public List<StockMovementInfo> getMovements(UUID productId) {
         List<StockMovementEntity> rows = productId == null
                 ? movements.findTop100ByOrderByOccurredAtDesc()
@@ -100,6 +118,22 @@ public class InventoryService {
                 row.getBatch().getProduct().getId(), row.getBatch().getProduct().getName(),
                 row.getMovementType(), row.getQuantity(), row.getReferenceId(), row.getOccurredAt(), row.getNote()))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<StockMovementInfo> getMovements(UUID productId, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.max(Math.min(size, 100), 1));
+        Page<StockMovementEntity> rows = productId == null
+                ? movements.findAllByOrderByOccurredAtDesc(pageable)
+                : movements.findAllByBatch_Product_IdOrderByOccurredAtDesc(productId, pageable);
+        List<StockMovementInfo> content = rows.getContent().stream()
+                .map(row -> new StockMovementInfo(row.getId(), row.getBatch().getId(),
+                        row.getBatch().getProduct().getId(), row.getBatch().getProduct().getName(),
+                        row.getMovementType(), row.getQuantity(), row.getReferenceId(),
+                        row.getOccurredAt(), row.getNote()))
+                .toList();
+        return new PagedResponse<>(content, rows.getNumber(), rows.getSize(),
+                rows.getTotalElements(), rows.getTotalPages());
     }
 
     @Transactional

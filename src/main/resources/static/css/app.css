@@ -250,6 +250,15 @@ body {
 .status-pill.warning { background: #eee; color: #111; border-color: #aaa; }
 .status-pill.danger { background: #fff; color: #111; border: 1px dashed #111; }
 .table-wrap { overflow: auto; }
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 11px;
+}
 table { width: 100%; min-width: 460px; border-collapse: collapse; }
 th {
     padding: 10px;

@@ -28,4 +28,5 @@ public interface PurchaseRepository {
     void returnDelivery(UUID orderId);
     PurchaseOrderInfo findOrderInfo(UUID orderId);
     List<PurchaseOrderInfo> findAllOrderInfo();
+    com.fastfood.network.purchasing.dto.PagedPurchaseOrders findAllOrderInfo(int page, int size);
 }

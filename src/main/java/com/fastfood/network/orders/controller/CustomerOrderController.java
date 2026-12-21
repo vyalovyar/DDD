@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,7 +34,11 @@ public class CustomerOrderController {
     public CustomerOrderInfo create() { return service.createDraft(); }
 
     @GetMapping
-    public List<CustomerOrderInfo> all() { return service.getAllOrders(); }
+    public com.fastfood.network.orders.dto.PagedCustomerOrders all(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return service.getAllOrders(page, size);
+    }
 
     @GetMapping("/menu")
     public List<MenuItemInfo> menu() { return service.getMenu(); }

@@ -34,6 +34,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -246,6 +248,19 @@ public class JpaPurchaseRepository implements PurchaseRepository {
                 .sorted(java.util.Comparator.comparing(PurchaseOrderEntity::getCreatedAt).reversed())
                 .map(order -> findOrderInfo(order.getId()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.fastfood.network.purchasing.dto.PagedPurchaseOrders findAllOrderInfo(int page, int size) {
+        Page<PurchaseOrderEntity> rows = orders.findAllByOrderByCreatedAtDesc(
+                PageRequest.of(Math.max(page, 0), Math.max(Math.min(size, 100), 1)));
+        List<PurchaseOrderInfo> content = rows.getContent().stream()
+                .map(order -> findOrderInfo(order.getId()))
+                .toList();
+        return new com.fastfood.network.purchasing.dto.PagedPurchaseOrders(
+                content, rows.getNumber(), rows.getSize(),
+                rows.getTotalElements(), rows.getTotalPages());
     }
 
     private DeliveryLineInfo toDeliveryLineInfo(DeliveryLineEntity line) {

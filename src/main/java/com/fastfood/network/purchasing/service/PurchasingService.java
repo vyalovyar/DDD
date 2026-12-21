@@ -5,6 +5,7 @@ import com.fastfood.network.purchasing.domain.PurchaseOrderStatus;
 import com.fastfood.network.purchasing.dto.DeliveryLineInfo;
 import com.fastfood.network.purchasing.dto.InspectDeliveryRequest;
 import com.fastfood.network.purchasing.dto.PurchaseOrderInfo;
+import com.fastfood.network.purchasing.dto.PagedPurchaseOrders;
 import com.fastfood.network.purchasing.dto.ProductInfo;
 import com.fastfood.network.purchasing.dto.SupplierInfo;
 import com.fastfood.network.purchasing.repository.PurchaseRepository;
@@ -159,5 +160,9 @@ public class PurchasingService {
 
     public List<PurchaseOrderInfo> getOrders() {
         return repository.findAllOrderInfo();
+    }
+
+    public PagedPurchaseOrders getOrders(int page, int size) {
+        return repository.findAllOrderInfo(page, size);
     }
 }

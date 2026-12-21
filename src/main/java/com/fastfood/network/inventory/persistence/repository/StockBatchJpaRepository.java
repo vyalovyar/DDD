@@ -7,6 +7,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -21,6 +23,9 @@ public interface StockBatchJpaRepository extends JpaRepository<StockBatchEntity,
     List<StockBatchEntity> findAllByRemainingQuantityGreaterThanOrderByExpirationDateAscReceivedAtAsc(BigDecimal quantity);
 
     List<StockBatchEntity> findAllByProduct_IdOrderByExpirationDateAscReceivedAtAsc(UUID productId);
+
+    Page<StockBatchEntity> findAllByProduct_IdOrderByExpirationDateAscReceivedAtAsc(
+            UUID productId, Pageable pageable);
 
     List<StockBatchEntity> findAllByExpirationDateBeforeAndRemainingQuantityGreaterThanOrderByExpirationDateAsc(
             LocalDate date, BigDecimal quantity);

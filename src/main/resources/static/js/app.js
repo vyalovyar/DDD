@@ -3,6 +3,11 @@ const $ = (id) => document.getElementById(id);
 let currentPurchaseId = null;
 let currentOrderId = null;
 let currentCountId = null;
+let currentBatchProductId = null;
+let currentBatchPage = 0;
+let currentMovementPage = 0;
+let currentPurchasePage = 0;
+let currentOrdersPage = 0;
 
 async function api(url, options = {}) {
     const response = await fetch(url, {
@@ -39,9 +44,77 @@ function toast(message, error = false) {
     clearTimeout(window.toastTimer);
     window.toastTimer = setTimeout(() => node.classList.remove('show'), 3200);
 
-    if (error && typeof window.showValidationError === 'function') {
-        window.showValidationError(message);
+}
+
+function setLocalFieldError(input, message) {
+    if (!input) return;
+    input.setAttribute('aria-invalid', 'true');
+
+    const holder = input.closest('.field')
+        || input.closest('.count-line')
+        || input.closest('.inline-field')
+        || input.parentElement;
+
+    let error = holder.querySelector('.ux-field-error');
+    if (!error) {
+        error = document.createElement('small');
+        error.className = 'ux-field-error';
+        holder.appendChild(error);
     }
+    error.textContent = message;
+}
+
+function clearLocalFieldError(input) {
+    if (!input) return;
+    input.removeAttribute('aria-invalid');
+
+    const holder = input.closest('.field')
+        || input.closest('.count-line')
+        || input.closest('.inline-field')
+        || input.parentElement;
+    holder.querySelector('.ux-field-error')?.remove();
+}
+
+function renderPagination(containerId, page, totalPages, onPageChange) {
+    const container = $(containerId);
+    if (!container) return;
+
+    if (totalPages <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+
+    container.innerHTML = `
+        <button class="button button-light button-small" data-page-action="previous"
+            ${page === 0 ? 'disabled' : ''}>Назад</button>
+        <span>Страница ${page + 1} из ${totalPages}</span>
+        <button class="button button-light button-small" data-page-action="next"
+            ${page + 1 >= totalPages ? 'disabled' : ''}>Вперёд</button>
+    `;
+
+    container.querySelector('[data-page-action="previous"]')
+        ?.addEventListener('click', () => onPageChange(page - 1));
+    container.querySelector('[data-page-action="next"]')
+        ?.addEventListener('click', () => onPageChange(page + 1));
+}
+
+function pagedContent(result) {
+    return Array.isArray(result) ? result : (result?.content || []);
+}
+
+function pagedMeta(result, fallbackLength = 0) {
+    if (!Array.isArray(result) && result) {
+        return {
+            page: result.page || 0,
+            totalElements: result.totalElements ?? 0,
+            totalPages: result.totalPages || 0
+        };
+    }
+    return {
+        page: 0,
+        totalElements: fallbackLength,
+        totalPages: fallbackLength > 0 ? 1 : 0
+    };
 }
 
 function escapeHtml(value) {
@@ -129,9 +202,11 @@ async function loadCatalogs() {
 async function loadHealth() {
     try {
         await api('/api/health');
-        $('server-state').textContent = 'Доступен';
+        const serverState = $('server-state');
+        if (serverState) serverState.textContent = 'Доступен';
     } catch {
-        $('server-state').textContent = 'Недоступен';
+        const serverState = $('server-state');
+        if (serverState) serverState.textContent = 'Недоступен';
     }
 }
 
@@ -144,7 +219,7 @@ async function loadSummary() {
             api('/api/inventory/critical-stock')
         ]);
 
-        $('summary-purchases').textContent = purchases.length;
+        $('summary-purchases').textContent = pagedMeta(purchases, pagedContent(purchases).length).totalElements;
         $('summary-stock').textContent = stock.length;
         $('summary-orders').textContent = kitchen.length;
         $('summary-critical').textContent = critical.length;
@@ -300,40 +375,204 @@ async function inspectPurchase(accepted) {
         throw new Error('В поставке нет строк для проверки.');
     }
 
-    const date = prompt(
-        'Введите срок годности для всех позиций в формате ГГГГ-ММ-ДД:',
-        '2027-01-15'
-    );
-
-    if (!date) return;
-
-    const lines = order.deliveryLines.map(line => ({
-        deliveryLineId: line.id,
-        expirationDate: date
-    }));
-
-    const result = await api(
-        `/api/purchasing/orders/${currentPurchaseId}/inspection`,
-        {
-            method: 'POST',
-            body: JSON.stringify({
-                accepted: true,
-                lines
-            })
-        }
-    );
-
-    renderPurchase(result);
-
-    await loadPurchases();
-    await loadStock();
-    await loadMovements();
-
-    toast('Поставка принята, продукты оприходованы на склад.');
+    openInspectionForm(order.deliveryLines);
 }
 
-async function loadPurchases() {
-    const orders = await api('/api/purchasing/orders');
+// ---------------------------------------------------------------------------
+// Приёмка поставки: индивидуальный срок годности для каждой строки.
+// По каждой строке бэкенд создаёт отдельную складскую партию, поэтому
+// сроки можно задавать разные — расход затем выполняется по FEFO.
+// ---------------------------------------------------------------------------
+
+function inspectionTodayIso() {
+    const now = new Date();
+    return now.getFullYear() + '-' +
+        String(now.getMonth() + 1).padStart(2, '0') + '-' +
+        String(now.getDate()).padStart(2, '0');
+}
+
+function ensureInspectionStyles() {
+    if (document.getElementById('inspection-form-styles')) return;
+
+    const style = document.createElement('style');
+    style.id = 'inspection-form-styles';
+    style.textContent = `
+        .inspection-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
+        .inspection-panel{background:#fff;color:#0f172a;border-radius:14px;max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+        .inspection-panel h3{margin:0 0 6px;font-size:18px}
+        .inspection-hint{margin:0 0 16px;font-size:13px;color:#475569}
+        .inspection-lines{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+        .inspection-line{border:1px solid #e2e8f0;border-radius:10px;padding:12px}
+        .inspection-line.has-error{border-color:#dc2626}
+        .inspection-line-info{display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;font-size:14px}
+        .inspection-line-info strong{font-weight:600}
+        .inspection-line-info span{color:#64748b;white-space:nowrap}
+        .inspection-line label{display:block;font-size:12px;color:#475569;margin-bottom:4px}
+        .inspection-line input[type=date]{width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:14px;box-sizing:border-box}
+        .inspection-error{margin-top:6px;font-size:12px;color:#dc2626}
+        .inspection-general-error{margin-bottom:12px;font-size:13px;color:#dc2626;font-weight:500}
+        .inspection-general-error:empty{display:none}
+        .inspection-actions{display:flex;justify-content:flex-end;gap:10px}
+        .inspection-actions button{padding:9px 18px;border-radius:9px;border:1px solid #cbd5e1;background:transparent;color:#0f172a;font:inherit;font-size:14px;cursor:pointer}
+        .inspection-actions button.primary{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:600}
+        .inspection-actions button.primary:disabled{opacity:.6;cursor:default}
+        .inspection-actions button.secondary:hover{background:#f1f5f9}
+    `;
+    document.head.appendChild(style);
+}
+
+function closeInspectionForm() {
+    const existing = document.querySelector('.inspection-overlay');
+    if (!existing) return;
+
+    document.removeEventListener('keydown', existing._onKeyDown);
+    existing.remove();
+}
+
+function inspectionPrefillDate(value) {
+    const date = String(value || '').slice(0, 10);
+    return date && date >= inspectionTodayIso() ? date : '';
+}
+
+function openInspectionForm(deliveryLines) {
+    closeInspectionForm();
+    ensureInspectionStyles();
+
+    const rowsHtml = deliveryLines.map(line => `
+        <div class="inspection-line" data-line-id="${escapeHtml(line.id)}" data-product="${escapeHtml(line.productName)}">
+            <div class="inspection-line-info">
+                <strong>${escapeHtml(line.productName)}</strong>
+                <span>${escapeHtml(line.deliveredQuantity)} ${escapeHtml(line.unit)}</span>
+            </div>
+            <label>Годен до</label>
+            <input type="date" min="${inspectionTodayIso()}"
+                   value="${escapeHtml(inspectionPrefillDate(line.expirationDate))}">
+            <div class="inspection-error"></div>
+        </div>
+    `).join('');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'inspection-overlay';
+    overlay.innerHTML = `
+        <div class="inspection-panel">
+            <h3>Приёмка поставки</h3>
+            <p class="inspection-hint">
+                Укажите срок годности для каждой позиции. По каждой строке будет создана
+                отдельная складская партия; при разных датах расход идёт по FEFO.
+            </p>
+            <div class="inspection-lines">${rowsHtml}</div>
+            <div class="inspection-general-error"></div>
+            <div class="inspection-actions">
+                <button type="button" class="secondary" data-inspection-cancel>Отмена</button>
+                <button type="button" class="primary" data-inspection-accept>Принять поставку</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    overlay.querySelector('[data-inspection-cancel]').addEventListener('click', closeInspectionForm);
+
+    overlay._onKeyDown = (event) => {
+        if (event.key === 'Escape') closeInspectionForm();
+    };
+    document.addEventListener('keydown', overlay._onKeyDown);
+
+    const acceptButton = overlay.querySelector('[data-inspection-accept]');
+    acceptButton.addEventListener('click', () => submitInspectionForm(overlay, acceptButton));
+
+    const firstEmpty = [...overlay.querySelectorAll('.inspection-line input')].find(input => !input.value);
+    if (firstEmpty) firstEmpty.focus();
+}
+
+function applyInspectionError(message, rows, generalError) {
+    let matched = false;
+
+    rows.forEach(row => {
+        const product = row.dataset.product;
+        if (product && message.includes(product)) {
+            row.querySelector('.inspection-error').textContent = message;
+            row.classList.add('has-error');
+            matched = true;
+        }
+    });
+
+    if (!matched) generalError.textContent = message;
+}
+
+async function submitInspectionForm(overlay, acceptButton) {
+    const generalError = overlay.querySelector('.inspection-general-error');
+    generalError.textContent = '';
+
+    const rows = [...overlay.querySelectorAll('.inspection-line')];
+    const lines = [];
+    let valid = true;
+
+    rows.forEach(row => {
+        const input = row.querySelector('input');
+        const error = row.querySelector('.inspection-error');
+
+        error.textContent = '';
+        row.classList.remove('has-error');
+
+        if (!input.value) {
+            error.textContent = 'Укажите срок годности';
+            row.classList.add('has-error');
+            valid = false;
+        } else if (input.value < inspectionTodayIso()) {
+            error.textContent = 'Дата не может быть в прошлом';
+            row.classList.add('has-error');
+            valid = false;
+        } else {
+            lines.push({
+                deliveryLineId: row.dataset.lineId,
+                expirationDate: input.value
+            });
+        }
+    });
+
+    if (!valid) {
+        generalError.textContent = 'Заполните срок годности для всех позиций.';
+        return;
+    }
+
+    acceptButton.disabled = true;
+    acceptButton.textContent = 'Отправка…';
+
+    try {
+        const result = await api(
+            `/api/purchasing/orders/${currentPurchaseId}/inspection`,
+            {
+                method: 'POST',
+                body: JSON.stringify({
+                    accepted: true,
+                    lines
+                })
+            }
+        );
+
+        closeInspectionForm();
+
+        renderPurchase(result);
+
+        await loadPurchases();
+        await loadStock();
+        await loadMovements();
+
+        toast('Поставка принята, продукты оприходованы на склад.');
+    } catch (e) {
+        applyInspectionError(String(e.message || e), rows, generalError);
+    } finally {
+        acceptButton.disabled = false;
+        acceptButton.textContent = 'Принять поставку';
+    }
+}
+
+async function loadPurchases(page = 0) {
+    currentPurchasePage = page;
+    const result = await api(`/api/purchasing/orders?page=${page}&size=20`);
+    const orders = pagedContent(result);
+    const meta = pagedMeta(result, orders.length);
 
     $('purchase-history').innerHTML = orders.length
         ? orders.map(order => `
@@ -360,7 +599,15 @@ async function loadPurchases() {
         });
     });
 
-    $('summary-purchases').textContent = orders.length;
+    $('summary-purchases').textContent = meta.totalElements;
+
+    renderPagination(
+        'purchases-pagination',
+        meta.page,
+        meta.totalPages,
+        nextPage => loadPurchases(nextPage)
+            .catch(e => toast(e.message, true))
+    );
 }
 
 /* =========================
@@ -400,8 +647,13 @@ async function loadStock() {
     $('summary-stock').textContent = rows.length;
 }
 
-async function loadBatches(productId) {
-    const rows = await api(`/api/inventory/products/${productId}/batches`);
+async function loadBatches(productId, page = 0) {
+    currentBatchProductId = productId;
+    currentBatchPage = page;
+    const result = await api(
+        `/api/inventory/products/${productId}/batches?page=${page}&size=20`
+    );
+    const rows = result.content;
 
     $('batches-panel').hidden = false;
 
@@ -409,7 +661,7 @@ async function loadBatches(productId) {
         ? `Партии: ${rows[0].productName}`
         : 'Складские партии';
 
-    $('batches-meta').textContent = `Количество партий: ${rows.length}`;
+    $('batches-meta').textContent = `Количество партий: ${result.totalElements}`;
 
     $('batches-table').innerHTML = rows.length
         ? rows.map(batch => `
@@ -422,6 +674,14 @@ async function loadBatches(productId) {
             </tr>
         `).join('')
         : '<tr><td colspan="5" class="empty">Для этого продукта партий пока нет.</td></tr>';
+
+    renderPagination(
+        'batches-pagination',
+        result.page,
+        result.totalPages,
+        nextPage => loadBatches(currentBatchProductId, nextPage)
+            .catch(e => toast(e.message, true))
+    );
 
     $('batches-panel').scrollIntoView({
         behavior: 'smooth',
@@ -503,8 +763,11 @@ async function createRestockDraft(productId, suggestedQuantity) {
     toast('Черновик закупки по критическому остатку создан.');
 }
 
-async function loadMovements() {
-    const rows = await api('/api/inventory/movements');
+async function loadMovements(page = 0) {
+    currentMovementPage = page;
+    const result = await api(`/api/inventory/movements?page=${page}&size=20`);
+    const rows = pagedContent(result);
+    const meta = pagedMeta(result, rows.length);
 
     $('movement-table').innerHTML = rows.length
         ? rows.map(row => `
@@ -517,6 +780,14 @@ async function loadMovements() {
             </tr>
         `).join('')
         : '<tr><td colspan="5" class="empty">Операций пока нет</td></tr>';
+
+    renderPagination(
+        'movements-pagination',
+        meta.page,
+        meta.totalPages,
+        nextPage => loadMovements(nextPage)
+            .catch(e => toast(e.message, true))
+    );
 }
 
 async function loadOutboxStatus() {
@@ -632,12 +903,17 @@ function renderCount(count) {
         `).join('')
         : '<span class="muted">На складе нет партий для подсчёта.</span>';
 
+    document.querySelectorAll('[data-count-line]').forEach(input => {
+        input.addEventListener('input', () => clearLocalFieldError(input));
+    });
+
     document.querySelectorAll('[data-save-count]').forEach(button => {
         button.addEventListener('click', async () => {
             try {
                 const input = document.querySelector(
                     `[data-count-line="${button.dataset.saveCount}"]`
                 );
+                clearLocalFieldError(input);
 
                 const updated = await api(
                     `/api/inventory/counts/${currentCountId}/lines/${button.dataset.saveCount}`,
@@ -652,6 +928,10 @@ function renderCount(count) {
                 renderCount(updated);
                 toast('Фактический остаток сохранён.');
             } catch (e) {
+                setLocalFieldError(
+                    document.querySelector(`[data-count-line="${button.dataset.saveCount}"]`),
+                    String(e.message || e)
+                );
                 toast(e.message, true);
             }
         });
@@ -910,8 +1190,11 @@ async function loadKitchen() {
     $('summary-orders').textContent = rows.length;
 }
 
-async function loadOrdersHistory() {
-    const rows = await api('/api/orders');
+async function loadOrdersHistory(page = 0) {
+    currentOrdersPage = page;
+    const result = await api(`/api/orders?page=${page}&size=20`);
+    const rows = pagedContent(result);
+    const meta = pagedMeta(result, rows.length);
 
     $('orders-history-table').innerHTML = rows.length
         ? rows.map(order => `
@@ -938,6 +1221,14 @@ async function loadOrdersHistory() {
                 .catch(e => toast(e.message, true));
         });
     });
+
+    renderPagination(
+        'orders-pagination',
+        meta.page,
+        meta.totalPages,
+        nextPage => loadOrdersHistory(nextPage)
+            .catch(e => toast(e.message, true))
+    );
 }
 
 /* =========================
@@ -1036,7 +1327,13 @@ function bindEvents() {
     });
 
     $('consume-stock').addEventListener('click', () => {
-        consumeStock().catch(e => toast(e.message, true));
+        consumeStock().catch(e => {
+            setLocalFieldError($('consume-quantity'), String(e.message || e));
+            toast(e.message, true);
+        });
+    });
+    $('consume-quantity').addEventListener('input', () => {
+        clearLocalFieldError($('consume-quantity'));
     });
 
     $('write-off-expired').addEventListener('click', () => {
@@ -1052,7 +1349,20 @@ function bindEvents() {
     });
 
     $('complete-count').addEventListener('click', () => {
-        completeCount().catch(e => toast(e.message, true));
+        const missing = [...document.querySelectorAll('[data-count-line]')]
+            .filter(input => input.value.trim() === '');
+
+        if (missing.length > 0) {
+            missing.forEach(input => setLocalFieldError(
+                input,
+                'Укажите фактическое количество для этой партии.'
+            ));
+            return;
+        }
+
+        completeCount().catch(e => {
+            toast(e.message, true);
+        });
     });
 
     $('create-order').addEventListener('click', () => {
@@ -1188,17 +1498,7 @@ document.addEventListener('DOMContentLoaded', init);
 
     function showError(message, example) {
         const panel = ensureErrorPanel();
-
-        panel.querySelector('.error-text').textContent = message;
-        panel.querySelector('.error-example').textContent =
-            example ? `Пример: ${example}` : '';
-
-        panel.hidden = false;
-
-        panel.scrollIntoView({
-            behavior: 'smooth',
-            block: 'nearest'
-        });
+        panel.hidden = true;
     }
 
     function clearError() {
@@ -1234,27 +1534,7 @@ document.addEventListener('DOMContentLoaded', init);
 
     function markInvalid(input, message, example) {
         if (!input) return;
-
-        input.setAttribute('aria-invalid', 'true');
-
-        const holder = errorHolder(input);
-
-        let error = holder.querySelector('.ux-field-error');
-
-        if (!error) {
-            error = document.createElement('small');
-            error.className = 'ux-field-error';
-            holder.appendChild(error);
-        }
-
-        error.textContent = message;
-
-        input.focus();
-
-        showError(
-            message,
-            example || 'Исправьте значение в выделенном поле и повторите операцию.'
-        );
+        setLocalFieldError(input, message);
     }
 
     function clearInvalid(input) {
@@ -1671,9 +1951,7 @@ document.addEventListener('DOMContentLoaded', init);
     }
 
     function installErrorToastBridge() {
-        window.showValidationError = message => {
-            showError(String(message), '');
-        };
+        window.showValidationError = () => {};
     }
 
     function installValidationStyles() {
@@ -1732,7 +2010,6 @@ document.addEventListener('DOMContentLoaded', init);
         document.head.appendChild(style);
     }
 
-    // Перехватываем ответы сервера с ошибками до первого запроса приложения.
     installFetchErrorMessages();
     installErrorToastBridge();
     installValidationStyles();

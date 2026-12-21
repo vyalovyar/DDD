@@ -3,6 +3,7 @@ package com.fastfood.network.inventory.controller;
 import com.fastfood.network.inventory.dto.ConsumeStockRequest;
 import com.fastfood.network.inventory.dto.InventoryCountInfo;
 import com.fastfood.network.inventory.dto.InventoryCountLineRequest;
+import com.fastfood.network.inventory.dto.PagedResponse;
 import com.fastfood.network.inventory.dto.StockBatchInfo;
 import com.fastfood.network.inventory.dto.StockMovementInfo;
 import com.fastfood.network.inventory.dto.StockSummaryInfo;
@@ -41,11 +42,19 @@ public class InventoryController {
     public List<com.fastfood.network.inventory.dto.StockAlertInfo> alerts() { return service.getActiveAlerts(); }
 
     @GetMapping("/products/{productId}/batches")
-    public List<StockBatchInfo> batches(@PathVariable UUID productId) { return service.getBatches(productId); }
+    public PagedResponse<StockBatchInfo> batches(
+            @PathVariable UUID productId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return service.getBatches(productId, page, size);
+    }
 
     @GetMapping("/movements")
-    public List<StockMovementInfo> movements(@RequestParam(required = false) UUID productId) {
-        return service.getMovements(productId);
+    public PagedResponse<StockMovementInfo> movements(
+            @RequestParam(required = false) UUID productId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return service.getMovements(productId, page, size);
     }
 
     @PostMapping("/consumptions")

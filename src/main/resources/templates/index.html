@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>FastFood Network</title>
     <link rel="stylesheet" th:href="@{/css/app.css}">
-    <script defer th:src="@{/js/app.js}"></script>
+    <script defer th:src="@{/js/app.js?v=20261221-4}"></script>
 </head>
 <body>
 <div class="app-shell">
@@ -22,11 +22,6 @@
             <a href="#orders" class="nav-link"><span>☷</span> Заказы и кухня</a>
             <a href="#analytics" class="nav-link"><span>▥</span> Аналитика</a>
         </nav>
-        <div class="sidebar-bottom">
-            <span class="connection-dot"></span>
-            <span>Локальный сервер</span>
-            <small id="server-state">Проверка…</small>
-        </div>
     </aside>
 
     <main class="content">
@@ -35,7 +30,7 @@
                 <p class="eyebrow">УПРАВЛЕНИЕ РЕСТОРАНОМ</p>
                 <h1>FastFood Network</h1>
             </div>
-            <div class="topbar-right"><span class="date-chip" id="today-label"></span><span class="user-chip">М</span></div>
+            <div class="topbar-right"><span class="date-chip" id="today-label"></span></div>
         </header>
 
         <section id="overview" class="section-block">
@@ -86,6 +81,7 @@
             <article class="panel section-gap">
                 <div class="panel-heading"><h3>История закупок</h3><button class="button button-light button-small" id="refresh-purchases">Обновить</button></div>
                 <div class="table-wrap"><table><thead><tr><th>Поставщик</th><th>Дата</th><th>Статус</th><th></th></tr></thead><tbody id="purchase-history"><tr><td colspan="4" class="empty">Загрузка…</td></tr></tbody></table></div>
+                <div class="pagination" id="purchases-pagination"></div>
             </article>
         </section>
 
@@ -98,6 +94,7 @@
             <article class="panel section-gap" id="batches-panel" hidden>
                 <div class="panel-heading"><div><h3 id="batches-title">Складские партии</h3><p class="helper" id="batches-meta"></p></div></div>
                 <div class="table-wrap"><table><thead><tr><th>Партия</th><th>Получено</th><th>Остаток</th><th>Годен до</th><th>Дата поступления</th></tr></thead><tbody id="batches-table"></tbody></table></div>
+                <div class="pagination" id="batches-pagination"></div>
             </article>
             <div class="two-column section-gap">
                 <article class="panel">
@@ -128,6 +125,7 @@
             <article class="panel section-gap">
                 <div class="panel-heading"><h3>Последние складские операции</h3><button class="button button-light button-small" id="refresh-movements">Обновить</button></div>
                 <div class="table-wrap"><table><thead><tr><th>Время</th><th>Продукт</th><th>Операция</th><th>Количество</th><th>Комментарий</th></tr></thead><tbody id="movement-table"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody></table></div>
+                <div class="pagination" id="movements-pagination"></div>
             </article>
         </section>
 
@@ -165,6 +163,7 @@
             <article class="panel section-gap">
                 <div class="panel-heading"><h3>История заказов</h3><button class="button button-light button-small" id="refresh-orders">Обновить</button></div>
                 <div class="table-wrap"><table><thead><tr><th>Номер</th><th>Создан</th><th>Сумма</th><th>Статус</th><th></th></tr></thead><tbody id="orders-history-table"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody></table></div>
+                <div class="pagination" id="orders-pagination"></div>
             </article>
         </section>
 
@@ -180,7 +179,6 @@
             </article>
             <div class="notice"><strong>Источник данных</strong><span>Отчёт читает аналитическую модель в ClickHouse. Сумма заказов не является выручкой: оплата в рамках курсового проекта не моделируется.</span></div>
         </section>
-        <footer class="footer">FastFood Network · Учебный проект по предметно-ориентированному проектированию</footer>
     </main>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

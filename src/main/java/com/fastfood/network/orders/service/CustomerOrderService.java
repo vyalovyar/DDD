@@ -9,6 +9,7 @@ import com.fastfood.network.orders.dto.CustomerOrderInfo;
 import com.fastfood.network.orders.dto.CustomerOrderLineInfo;
 import com.fastfood.network.orders.dto.OrderStatusHistoryInfo;
 import com.fastfood.network.orders.dto.MenuItemInfo;
+import com.fastfood.network.orders.dto.PagedCustomerOrders;
 import com.fastfood.network.orders.persistence.entity.CustomerOrderEntity;
 import com.fastfood.network.orders.persistence.entity.OrderLineEntity;
 import com.fastfood.network.orders.persistence.entity.OrderStatusHistoryEntity;
@@ -24,6 +25,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -79,6 +83,24 @@ public class CustomerOrderService {
     @Transactional(readOnly = true)
     public List<CustomerOrderInfo> getAllOrders() {
         return orders.findAllByOrderByCreatedAtDesc().stream().map(this::toInfo).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PagedCustomerOrders getAllOrders(int page, int size) {
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.max(Math.min(size, 100), 1));
+        Page<CustomerOrderEntity> rows =
+                orders.findAllByOrderByCreatedAtDesc(pageable);
+        List<CustomerOrderInfo> content = rows.getContent().stream()
+                .map(this::toInfo)
+                .toList();
+        return new PagedCustomerOrders(
+                content,
+                rows.getNumber(),
+                rows.getSize(),
+                rows.getTotalElements(),
+                rows.getTotalPages());
     }
 
     @Transactional(readOnly = true)

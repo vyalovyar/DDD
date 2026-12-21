@@ -48,8 +48,6 @@ class PurchasingInventoryPostgresIntegrationTest {
     @Autowired
     private InventoryService inventoryService;
 
-    // Prevent the background publisher from trying to connect to ClickHouse
-    // while this test focuses on the PostgreSQL transaction.
     @MockitoBean
     private OutboxPublisherService outboxPublisherService;
 
